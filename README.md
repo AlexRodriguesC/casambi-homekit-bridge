@@ -183,6 +183,18 @@ Once paired, each Casambi scene shows up in the Home app as a switch with the sc
 
 The switch snaps back to off about a second after the scene fires. Rename scenes in the Home app if Siri mishears them, and add the switches to HomeKit automations (these need a home hub).
 
+**Philips Hue lights**
+
+The Casambi app switches Hue lights itself, from your phone over Wi-Fi, so scenes fired by this bridge don't reach them. To include them, pair the bridge with your Hue Bridge once (stop the service first, press the Hue Bridge button when asked, then start the service again):
+
+```sh
+sudo systemctl stop casambi-homekit
+./venv/bin/python homekit_bridge.py --pair-hue
+sudo systemctl start casambi-homekit
+```
+
+From then on, firing a Casambi scene also recalls every Hue scene with the same name (case does not matter). The log lists which Casambi scenes have a matching Hue scene at start-up.
+
 **Options**
 
 | Option | What it does |
@@ -191,6 +203,8 @@ The switch snaps back to off about a second after the scene fires. Rename scenes
 | `--device ADDRESS` | Casambi Bluetooth address to connect to (otherwise the one saved in `bridge_config.json`) |
 | `--ip A.B.C.D` | IP address to advertise, if the Home app cannot find the bridge (useful when the machine has several network adapters) |
 | `--port N` | HomeKit port (default `51826`) |
+| `--pair-hue` | Pairs with your Hue Bridge and exits |
+| `--hue-ip A.B.C.D` | Hue Bridge address, if `--pair-hue` can't find it |
 | `--light-terminal` | Draws the pairing QR for a light terminal background (the default suits dark terminals) |
 
 **Troubleshooting**

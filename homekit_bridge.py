@@ -1,7 +1,8 @@
 """Expose Casambi scenes to Apple Home as HomeKit switches, without Home Assistant.
 
 Each scene becomes a switch that turns itself off right after the scene fires,
-so "Hey Siri, turn on <scene name>" triggers it.
+so "Hey Siri, turn on <scene name>" triggers it. When a Hue Bridge is paired
+(--pair-hue), Hue scenes with the same name fire too.
 """
 import argparse
 import asyncio
@@ -124,10 +125,11 @@ class CasambiLink:
 class SceneSwitch(Accessory):
     category = CATEGORY_SWITCH
 
-    def __init__(self, driver, scene, network):
+    def __init__(self, driver, scene, network, hue=None):
         super().__init__(driver, scene.name, aid=FIRST_SCENE_AID + scene.sceneId)
         self._scene = scene
         self._network = network
+        self._hue = hue
         service = self.add_preload_service("Switch")
         self._on = service.configure_char("On", setter_callback=self._set_on)
 
@@ -135,11 +137,21 @@ class SceneSwitch(Accessory):
         if value:
             asyncio.run_coroutine_threadsafe(self._fire(), self.driver.loop)
 
+    async def _fire_hue(self):
+        if self._hue:
+            count = await self._hue.recall(self._scene.name)
+            if count:
+                log.info("Hue: recalled %d scene(s) named %s", count, self._scene.name)
+
     async def _fire(self):
         try:
-            await self._network.switchToScene(self._scene)
-        except Exception:
-            log.exception("Could not switch to scene %s", self._scene.name)
+            # Run both at once, so a slow or missing side doesn't hold up the other.
+            results = await asyncio.gather(
+                self._network.switchToScene(self._scene), self._fire_hue(), return_exceptions=True
+            )
+            for side, result in zip(("Casambi", "Hue"), results):
+                if isinstance(result, Exception):
+                    log.error("%s: could not switch to scene %s", side, self._scene.name, exc_info=result)
         finally:
             await asyncio.sleep(RESET_DELAY)
             self._on.set_value(False)
@@ -195,6 +207,26 @@ def load_config():
         return {}
 
 
+def save_config(**changes):
+    config = {**load_config(), **changes}
+    CONFIG_FILE.write_text(json.dumps(config, indent=2))
+    # The file holds the Hue Bridge key once paired, so keep it to this user.
+    CONFIG_FILE.chmod(0o600)
+
+
+async def report_hue_matches(hue, scenes):
+    """Log which Casambi scenes have a Hue scene of the same name, to help set them up."""
+    try:
+        names = await hue.scene_names()
+    except Exception as err:
+        log.warning("Hue Bridge at %s not reachable yet: %s", hue.ip, err)
+        return
+    folded = {n.strip().casefold() for n in names}
+    for scene in scenes:
+        found = scene.name.strip().casefold() in folded
+        log.info("Hue: %s %s", "matched  " if found else "no match ", scene.name)
+
+
 async def pick_device():
     from CasambiBt import discover
 
@@ -216,11 +248,27 @@ def main():
     parser.add_argument("--ip", help="IP of this machine on your home network, if pairing can't find the bridge")
     parser.add_argument("--port", type=int, default=51826)
     parser.add_argument("--light-terminal", action="store_true", help="draw the pairing QR for a light terminal background")
+    parser.add_argument("--pair-hue", action="store_true", help="pair with your Hue Bridge, then exit")
+    parser.add_argument("--hue-ip", help="Hue Bridge IP, if --pair-hue can't find it")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
+
+    if args.pair_hue:
+        import hue as hue_api
+
+        save_config(hue=loop.run_until_complete(hue_api.pair(args.hue_ip)))
+        print("Saved. Restart the bridge so Hue scenes fire with your Casambi scenes.")
+        return 0
+
+    hue = None
+    hue_config = load_config().get("hue")
+    if hue_config:
+        from hue import HueLink
+
+        hue = HueLink(hue_config["ip"], hue_config["key"])
 
     if args.demo:
         network = DemoCasambi()
@@ -234,13 +282,15 @@ def main():
             password = getpass.getpass("Network password (typed hidden): ")
         link = network = CasambiLink(address, password)
         loop.run_until_complete(link.ensure_connected())
-        CONFIG_FILE.write_text(json.dumps({"device": address}))
+        save_config(device=address)
 
     driver = AccessoryDriver(address=args.ip, port=args.port, persist_file=STATE_FILE, loop=loop)
     QRBridge.light_terminal = args.light_terminal
     bridge = QRBridge(driver, "Casambi")
+    if hue:
+        loop.run_until_complete(report_hue_matches(hue, network.scenes))
     for scene in network.scenes:
-        bridge.add_accessory(SceneSwitch(driver, scene, network))
+        bridge.add_accessory(SceneSwitch(driver, scene, network, hue))
     driver.add_accessory(accessory=bridge)
 
     exit_code = 0
@@ -255,6 +305,8 @@ def main():
             await driver.async_stop()
             if link:
                 await link.close()
+            if hue:
+                await hue.close()
         except Exception:
             log.exception("Error while shutting down")
         finally:
