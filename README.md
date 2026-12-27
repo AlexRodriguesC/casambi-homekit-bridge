@@ -185,15 +185,7 @@ The switch snaps back to off about a second after the scene fires. Rename scenes
 
 **Philips Hue lights**
 
-The Casambi app switches Hue lights itself, from your phone over Wi-Fi, so scenes fired by this bridge don't reach them. To include them, pair the bridge with your Hue Bridge once (stop the service first, press the Hue Bridge button when asked, then start the service again):
-
-```sh
-sudo systemctl stop casambi-homekit
-./venv/bin/python homekit_bridge.py --pair-hue
-sudo systemctl start casambi-homekit
-```
-
-From then on, firing a Casambi scene also recalls every Hue scene with the same name (case does not matter). The log lists which Casambi scenes have a matching Hue scene at start-up.
+If you added Hue lights to your scenes in the Casambi app, the bridge sets them too, with the brightness and colour the scene gives them. There is nothing extra to set up: it uses the Hue Bridge link the Casambi app already made, which is saved with your network in the Casambi cloud. The Casambi app normally switches Hue lights itself, from your phone, which is why scenes fired over Bluetooth alone don't reach them. The Pi needs to be on the same network as the Hue Bridge. It finds the Hue Bridge through Hue's discovery service; pass `--hue-ip` if that fails.
 
 **Options**
 
@@ -203,8 +195,7 @@ From then on, firing a Casambi scene also recalls every Hue scene with the same 
 | `--device ADDRESS` | Casambi Bluetooth address to connect to (otherwise the one saved in `bridge_config.json`) |
 | `--ip A.B.C.D` | IP address to advertise, if the Home app cannot find the bridge (useful when the machine has several network adapters) |
 | `--port N` | HomeKit port (default `51826`) |
-| `--pair-hue` | Pairs with your Hue Bridge and exits |
-| `--hue-ip A.B.C.D` | Hue Bridge address, if `--pair-hue` can't find it |
+| `--hue-ip A.B.C.D` | Hue Bridge address, if the bridge can't find it on its own |
 | `--light-terminal` | Draws the pairing QR for a light terminal background (the default suits dark terminals) |
 
 **Troubleshooting**
