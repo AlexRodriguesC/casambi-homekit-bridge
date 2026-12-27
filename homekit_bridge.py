@@ -28,6 +28,7 @@ WATCHDOG_INTERVAL = 15
 DISCONNECT_TIMEOUT = 10
 CONNECT_TIMEOUT = 10
 MAX_RECONNECT_FAILURES = 10
+REFRESH_TIMEOUT = 3
 FIRST_SCENE_AID = 10
 
 
@@ -98,6 +99,20 @@ class CasambiLink:
         await self.ensure_connected()
         await self.casa.switchToScene(scene)
 
+    async def refresh(self):
+        """Download the network setup again if it changed in the Casambi app.
+
+        casambi-bt only does this when it connects, so edits made in the app
+        (such as a scene's Hue lights) were missed until a restart. Asking is a
+        single small request: the cloud answers "up to date" unless it changed.
+        """
+        try:
+            # casambi-bt has no public call for this, so use its network object.
+            await asyncio.wait_for(self.casa._casaNetwork.update(), REFRESH_TIMEOUT)
+        except Exception as err:
+            reason = "timed out" if isinstance(err, asyncio.TimeoutError) else err
+            log.warning("Could not refresh the network setup, using the saved copy: %s", reason)
+
     async def close(self):
         try:
             await asyncio.wait_for(self.casa.disconnect(), DISCONNECT_TIMEOUT)
@@ -139,6 +154,7 @@ class SceneSwitch(Accessory):
 
     async def _fire_hue(self):
         if self._hue:
+            await self._network.refresh()
             count = await self._hue.apply(self._scene.sceneId)
             if count:
                 log.info("Hue: set %d light(s) for %s", count, self._scene.name)
