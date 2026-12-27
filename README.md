@@ -204,7 +204,7 @@ If you added Hue lights to your scenes in the Casambi app, the bridge sets them 
 * *The QR code looks wrong or won't scan:* the QR is drawn with block characters and needs a font that has them. Make the terminal window taller and wider so the code isn't cut off, zoom out a little, and try `--light-terminal` if your terminal has a light background. The setup code printed under it always works instead.
 * *The Home app cannot find the bridge:* make sure the phone and the Pi are on the same network, then try `--ip` with the Pi's address.
 * *Pairing failed once and now refuses:* remove the half-added accessory in the Home app, delete `accessory.state` and start the bridge again for a fresh code.
-* *Scenes changed in the Casambi app:* restart the bridge to pick them up.
+* *Scenes changed in the Casambi app:* changes to a scene's Hue lights are picked up the next time the scene fires. New, renamed or deleted scenes need a bridge restart.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
