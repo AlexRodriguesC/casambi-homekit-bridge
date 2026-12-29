@@ -247,6 +247,8 @@ def main():
     parser.add_argument("--hue-ip", help="Hue Bridge IP, if the bridge can't find it on its own")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # httpx logs every request URL at INFO, and Hue URLs hold the Hue Bridge key.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
